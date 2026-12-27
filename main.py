@@ -7,6 +7,7 @@ from models import Transactions
 from pydantic import BaseModel, Field
 from datetime import date as Date
 from fastapi.responses import JSONResponse
+from router import auth
 
 app = FastAPI()
 
@@ -26,6 +27,7 @@ class UpdateTransaction(BaseModel):
 
 
 models.Base.metadata.create_all(bind = engine)
+app.include_router(auth.router)
 
 def get_db():
     db = SessionLocal()
