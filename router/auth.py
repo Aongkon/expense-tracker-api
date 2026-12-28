@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException
 from database import SessionLocal
 from sqlalchemy.orm import Session
-from typing import Annotated
+from typing import Annotated, Optional
 from passlib.context import CryptContext
 from fastapi.security import OAuth2PasswordRequestForm, OAuth2PasswordBearer
 from models import Users
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi.responses import JSONResponse
 from jose import jwt
 from datetime import timezone, datetime, timedelta
@@ -38,6 +38,17 @@ class CreateUsers(BaseModel):
     hash_password : str
 
 
+class UserUpdate(BaseModel):
+    username : Optional[str] = Field(default = None, max_length = 100)
+    email : Optional[str] = Field(default = None)
+
+
+class UpdatePassword(BaseModel):
+    current_password : str
+    new_password : str
+
+
+
 
 def authenticate_user(username, password, db):
     user = db.query(Users).filter(Users.username == username).first()
@@ -68,7 +79,7 @@ def create_access_token(username: str, user_id: int, expires_delta: timedelta):
 
     encode.update({'exp': expires})
 
-    return jwt.encode(encode, SECRET_KEY, algorithms = ALGORITHM)
+    return jwt.encode(encode, SECRET_KEY, algorithm = ALGORITHM)
 
 
 ### decode function
@@ -86,6 +97,8 @@ def get_current_user(token: Annotated[str, Depends(OAuth2_bearer)]):
     except:
         raise HTTPException(status_code = 404, detail = "Transaction history not found")
 
+user_dependency = Annotated[dict, Depends(get_current_user)] 
+
     
 
 ## user login function
@@ -101,7 +114,40 @@ def login_user(db: db_dependency, form_data: Annotated[OAuth2PasswordRequestForm
 
     return {'access_token' : token, 'token_type': 'bearer'}
 
-    
+
+
+# edit user
+@router.put('/edituser')
+def update_user(db:db_dependency, user : user_dependency, user_update: UserUpdate):
+    if user is None:
+        raise HTTPException(status_code = 401, detail = "Authentication Failed")
+    user = db.query(Users).filter(Users.id == user.get('id')).first()
+    update_data = user_update.model_dump(exclude_unset = True)
+
+    for key, val in update_data.items():
+        setattr(user, key, val)
+    db.commit()
+    return JSONResponse(status_code = 200, content = {'massage' : 'User updated successfully'})
+
+
+
+# update password 
+@router.put('/passwordchange')
+def update_password(db: db_dependency, user: user_dependency, pass_update: UpdatePassword):
+    if user is None:
+        raise HTTPException(status_code = 401, detail = "Authentication Failed")
+
+    user = db.query(Users).filter(Users.id == user.get('id')).first()
+
+    if not bcrypt_context.verify(pass_update.current_password, user.hash_password):
+        raise HTTPException(status_code = 401, detail = "Wrong Password")
+
+    user.hash_password = bcrypt_context.hash(pass_update.new_password)
+
+    db.add(user)
+    db.commit()
+    return JSONResponse(status_code = 200, content = {'massage' : 'Password updated successfully'})
+
 
 
 

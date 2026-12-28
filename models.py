@@ -23,4 +23,4 @@ class Transactions(Base):
     type = Column(String)
     category = Column(String)
     date = Column(DateTime, default = datetime.now)
-    owner_id = Column(Integer, ForeignKey("users.user_id"))
+    owner_id = Column(Integer, ForeignKey("users.id"))

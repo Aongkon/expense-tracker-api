@@ -3,11 +3,12 @@ from sqlalchemy.orm import Session
 from database import SessionLocal, engine
 from typing import Annotated, Literal, Optional
 import models
-from models import Transactions
+from models import Transactions, Users
 from pydantic import BaseModel, Field
 from datetime import date as Date
 from fastapi.responses import JSONResponse
 from router import auth
+from router.auth import get_current_user
 
 app = FastAPI()
 
@@ -36,18 +37,28 @@ def get_db():
     finally:
         db.close()
 
+
 db_dependency = Annotated[Session, Depends(get_db)]
+user_dependency = Annotated[dict, Depends(get_current_user)]
 
 
+# read
 @app.get('/transactions')
-def read_all_transactions(db: db_dependency):
-    return db.query(Transactions).all()
+def read_all_transactions(db: db_dependency, user: user_dependency):
+    if user is None:
+        raise HTTPException(status_code = 401, detail = "Failed Authentication")
+    
+    # return db.query(Transactions).all()
+    return db.query(Transactions).filter(Transactions.owner_id == user.get('id')).all()
 
 
 @app.get('/transactions/{transaction_id}')
-def read_all_transactions(db: db_dependency, transaction_id: int):
+def read_all_transactions(db: db_dependency, user: user_dependency, transaction_id: int):
 
-    specific_transaction = db.query(Transactions).filter(Transactions.id == transaction_id).first()
+    if user is None:
+            raise HTTPException(status_code = 404, detail = "Failed Authentication")
+
+    specific_transaction = db.query(Transactions).filter(Transactions.owner_id == user.get('id')).filter(Transactions.id == transaction_id).first()
 
     if specific_transaction is not None:
         return specific_transaction
@@ -55,19 +66,27 @@ def read_all_transactions(db: db_dependency, transaction_id: int):
         raise HTTPException(status_code = 404, detail = "Transaction not found")
 
 
-
+# create
 @app.post('/create/transactions')
-def create_transactions(db: db_dependency, new_transaction: Transaction):
-    transaction_model = Transactions(**new_transaction.model_dump())
+def create_transactions(db: db_dependency, user: user_dependency, new_transaction: Transaction):
+
+    if user is None:
+        raise HTTPException(status_code = 404, detail = "Failed Authentication")
+    
+    transaction_model = Transactions(**new_transaction.model_dump(), owner_id = user.get('id'))
     db.add(transaction_model)
     db.commit()
     return JSONResponse(status_code = 201, content = {'message' : 'Transaction successfully'})
 
 
+# update
 @app.put('/edit/{transaction_id}')
-def update_transaction(db: db_dependency, transaction_id: int, update_trans : UpdateTransaction):
+def update_transaction(db: db_dependency, user: user_dependency, transaction_id: int, update_trans : UpdateTransaction):
 
-    trans = db.query(Transactions).filter(Transactions.id == transaction_id).first()
+    if user is None:
+        raise HTTPException(status_code = 404, detail = "Failed Authentication")
+
+    trans = db.query(Transactions).filter(Transactions.owner_id == user.get('id')).filter(Transactions.id == transaction_id).first()
 
     if trans is None:
         raise HTTPException(status_code = 404, detail = "Transaction not found")
@@ -81,10 +100,14 @@ def update_transaction(db: db_dependency, transaction_id: int, update_trans : Up
     return JSONResponse(status_code = 200, content = {'massage' : 'Transaction updated successfully'})
 
 
+# delete 
 @app.delete('/delete/{transaction_id}')
-def delete_transaction(db: db_dependency, transaction_id: int):
+def delete_transaction(db: db_dependency, transaction_id: int, user: user_dependency):
 
-    trans = db.query(Transactions).filter(Transactions.id == transaction_id).first()
+    if user is None:
+            raise HTTPException(status_code = 404, detail = "Failed Authentication")
+
+    trans = db.query(Transactions).filter(Transactions.owner_id == user.get('id')).filter(Transactions.id == transaction_id).first()
 
     if trans is None:
          raise HTTPException(status_code = 404, detail = "Transaction not found")
@@ -94,6 +117,13 @@ def delete_transaction(db: db_dependency, transaction_id: int):
     db.commit()
     return JSONResponse(status_code = 200, content = {'massage' : 'Transactions deleted successfully'})
 
+
+
+# view profile
 @app.get('/user')
-def get_user(db: db_dependency):
-    pass
+def get_user(db: db_dependency, user: user_dependency):
+    if user is None:
+        raise HTTPException(status_code = 404, detail = "Failed Authentication")
+
+    user_info = db.query(Users).filter(Users.id == user.get('id')).first()
+    return user_info
