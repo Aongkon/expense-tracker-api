@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from database import SessionLocal, engine
 from typing import Annotated, Literal, Optional
@@ -64,6 +64,35 @@ def read_all_transactions(db: db_dependency, user: user_dependency, transaction_
         return specific_transaction
     else:
         raise HTTPException(status_code = 404, detail = "Transaction not found")
+
+
+
+
+# sorting
+
+# sorting
+@app.get("/sort")
+def view_sorted_transaction( db: db_dependency, user: user_dependency, sorted_by: str = Query('order by type, category, amount', description="Sort on the basis of type, category, minimum_amount, maximum_amount"), order: str = Query('choose one asc or desc',description="Choose order: asc or desc")
+):
+
+    if user is None:
+        raise HTTPException(status_code=401, detail="Failed Authentication")
+
+    valid_fields = ['type', 'category', 'amount']
+
+    if sorted_by not in valid_fields:
+        raise HTTPException( status_code=400, detail=f"Invalid field, Select from {valid_fields}")
+
+    if order not in ['asc', 'desc']:
+        raise HTTPException(status_code=400, detail="Choose between asc or desc")
+
+    data = db.query(Transactions).filter(Transactions.owner_id == user.get('id'))
+
+    if order == 'asc':
+        sorted_data = data.order_by(getattr(Transactions, sorted_by).asc()).all()
+    else:
+        sorted_data = data.order_by(getattr(Transactions, sorted_by).desc()).all()
+    return sorted_data
 
 
 # create
